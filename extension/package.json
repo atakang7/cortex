@@ -30,7 +30,7 @@
     "lint": "node --check extension-v2.js && node --check mentor-bridge.cjs && node --check media/webview.js && node --check event-ledger.js && node --check mic-capture.js && node --check scripts/install.cjs && node --check scripts/install-state.cjs",
     "test": "node --test test/*.test.js",
     "test:ui": "playwright test",
-    "package": "vsce package --no-dependencies --out dist/",
+    "package": "node -e \"require('node:fs').mkdirSync('dist', { recursive: true })\" && vsce package --no-dependencies --out dist/",
     "install:local": "node scripts/install.cjs",
     "check:installed": "node scripts/install-state.cjs check"
   },

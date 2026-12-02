@@ -64,7 +64,6 @@ function install(options) {
   console.log(`Checking and packaging Cortex ${expected.version}…`);
   run(process.execPath, ['--run', 'lint']);
   console.log(run(process.execPath, ['--run', 'test']));
-  fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
   const vsix = path.join(root, 'dist', 'cortex-agent-' + expected.version + '.vsix');
   console.log(run(process.execPath, ['--run', 'package']));
   const targets = [];
