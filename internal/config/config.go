@@ -10,7 +10,7 @@
 // then hands the provider and model name to the caller so they can resolve it
 // against axon's Settings.
 //
-// BOUNDARY RULE: config is a leaf. It imports nothing else from this module.
+// The CLI reads its own settings here and shares the runtime MCP server type.
 package config
 
 import (
@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/atakang7/cortex/v2/runtime"
 	"gopkg.in/yaml.v3"
 )
 
@@ -45,7 +46,7 @@ type Config struct {
 	SystemPrompt string
 
 	// MCPServers are subprocesses axon will spawn and harvest tools from.
-	MCPServers []MCPServer
+	MCPServers []axon.MCPServer
 
 	// Pruner names the model that decides checkpoints: which older tool
 	// results stay in context. Empty means the main model decides, which is
@@ -72,13 +73,6 @@ type Config struct {
 	// Source records which file this came from, for the status line. Empty
 	// when the built-in defaults were used.
 	Source string
-}
-
-// MCPServer is one Model Context Protocol subprocess.
-type MCPServer struct {
-	Command string
-	Args    []string
-	Env     []string
 }
 
 // PrunerRef points at the model that decides checkpoints. An empty Model
@@ -108,20 +102,14 @@ var ErrNoModel = errors.New("config: no model configured")
 // reference entries in axon's config — cortex does not define endpoints or
 // carry credentials.
 type file struct {
-	Name         string            `yaml:"name"`
-	Provider     string            `yaml:"provider"`
-	Model        string            `yaml:"model"`
-	SystemPrompt string            `yaml:"system_prompt"`
-	ContextLimit *int              `yaml:"context_limit"`
-	Pruner       prunerFile        `yaml:"pruner"`
-	Explorer     explorerFile      `yaml:"explorer"`
-	MCPServers   map[string]mcpSrv `yaml:"mcp_servers"`
-}
-
-type mcpSrv struct {
-	Command string   `yaml:"command"`
-	Args    []string `yaml:"args"`
-	Env     []string `yaml:"env"`
+	Name         string                    `yaml:"name"`
+	Provider     string                    `yaml:"provider"`
+	Model        string                    `yaml:"model"`
+	SystemPrompt string                    `yaml:"system_prompt"`
+	ContextLimit *int                      `yaml:"context_limit"`
+	Pruner       prunerFile                `yaml:"pruner"`
+	Explorer     explorerFile              `yaml:"explorer"`
+	MCPServers   map[string]axon.MCPServer `yaml:"mcp_servers"`
 }
 
 type prunerFile struct {
@@ -259,7 +247,7 @@ func overlay(dst *file, src file) {
 
 	if len(src.MCPServers) > 0 {
 		if dst.MCPServers == nil {
-			dst.MCPServers = map[string]mcpSrv{}
+			dst.MCPServers = map[string]axon.MCPServer{}
 		}
 		for name, srv := range src.MCPServers {
 			dst.MCPServers[name] = srv
@@ -338,11 +326,7 @@ func finalize(f file, source string) (Config, error) {
 		if srv.Command == "" {
 			continue
 		}
-		cfg.MCPServers = append(cfg.MCPServers, MCPServer{
-			Command: srv.Command,
-			Args:    srv.Args,
-			Env:     srv.Env,
-		})
+		cfg.MCPServers = append(cfg.MCPServers, srv)
 	}
 
 	return cfg, nil
@@ -402,36 +386,10 @@ func looksLikePath(v string) bool {
 // exist, it is created with just the provider and model, so a session that
 // started from environment overrides can still pin a model.
 func SaveModel(provider, model string) error {
-	path := userConfigPath()
-	if path == "" {
-		return errors.New("config: cannot locate user config dir")
-	}
-
-	var root yaml.Node
-	if data, err := os.ReadFile(path); err == nil {
-		if err := yaml.Unmarshal(data, &root); err != nil {
-			return fmt.Errorf("config: parse %s: %w", path, err)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-
-	m := rootMapping(&root)
-	setMapField(m, "provider", provider)
-	setMapField(m, "model", model)
-
-	out, err := yaml.Marshal(&root)
-	if err != nil {
-		return fmt.Errorf("config: marshal %s: %w", path, err)
-	}
-
-	if dir := filepath.Dir(path); dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return fmt.Errorf("config: mkdir %s: %w", dir, err)
-		}
-	}
-
-	return os.WriteFile(path, out, 0o644)
+	return updateUserConfig(func(node *yaml.Node) {
+		setMapField(node, "provider", provider)
+		setMapField(node, "model", model)
+	})
 }
 
 // SavePruner persists the checkpoint model back to the user config file so
@@ -452,6 +410,23 @@ func SaveExplorer(provider, model string) error {
 }
 
 func saveRoleModel(key, provider, model string) error {
+	return updateUserConfig(func(m *yaml.Node) {
+		node := findOrCreateMap(m, key)
+		if key == "pruner" {
+			// The retired free review pool goes with any new choice.
+			deleteMapField(node, "models")
+		}
+		if model == "" {
+			deleteMapField(node, "provider")
+			deleteMapField(node, "model")
+		} else {
+			setMapField(node, "provider", provider)
+			setMapField(node, "model", model)
+		}
+	})
+}
+
+func updateUserConfig(edit func(*yaml.Node)) error {
 	path := userConfigPath()
 	if path == "" {
 		return errors.New("config: cannot locate user config dir")
@@ -466,19 +441,7 @@ func saveRoleModel(key, provider, model string) error {
 		return err
 	}
 
-	m := rootMapping(&root)
-	node := findOrCreateMap(m, key)
-	if key == "pruner" {
-		// The retired free review pool goes with any new choice.
-		deleteMapField(node, "models")
-	}
-	if model == "" {
-		deleteMapField(node, "provider")
-		deleteMapField(node, "model")
-	} else {
-		setMapField(node, "provider", provider)
-		setMapField(node, "model", model)
-	}
+	edit(rootMapping(&root))
 
 	out, err := yaml.Marshal(&root)
 	if err != nil {
@@ -533,34 +496,9 @@ func SaveContextLimit(tokens int) error {
 		return fmt.Errorf("config: context_limit %d is negative — use 0 for no limit, or a token count", tokens)
 	}
 
-	path := userConfigPath()
-	if path == "" {
-		return errors.New("config: cannot locate user config dir")
-	}
-
-	var root yaml.Node
-	if data, err := os.ReadFile(path); err == nil {
-		if err := yaml.Unmarshal(data, &root); err != nil {
-			return fmt.Errorf("config: parse %s: %w", path, err)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-
-	setMapField(rootMapping(&root), "context_limit", strconv.Itoa(tokens))
-
-	out, err := yaml.Marshal(&root)
-	if err != nil {
-		return fmt.Errorf("config: marshal %s: %w", path, err)
-	}
-
-	if dir := filepath.Dir(path); dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return fmt.Errorf("config: mkdir %s: %w", dir, err)
-		}
-	}
-
-	return os.WriteFile(path, out, 0o644)
+	return updateUserConfig(func(node *yaml.Node) {
+		setMapField(node, "context_limit", strconv.Itoa(tokens))
+	})
 }
 
 // findOrCreateMap returns the mapping node under key in a mapping parent,

@@ -20,7 +20,7 @@ for run in "$out"/*/; do
 	[ -n "$task" ] || continue
 	label=${name#"$task"-}
 	label=${label%-*}
-	verdict=$(bash "$here/tasks/$task/check.sh" "$run/repo" "$here/tasks/$task/fixture" 2>&1 | tail -1)
+	verdict=$(bash "$here/tasks/$task/check.sh" "$run/repo" "$here/tasks/$task/testdata" 2>&1 | tail -1)
 	secs=$(cat "$run/seconds" 2>/dev/null || echo 0)
 	"$PY" - "$run/data" "$task" "$label" "$verdict" "$secs" <<'PY'
 import glob, json, os, sys

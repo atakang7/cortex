@@ -12,7 +12,7 @@ function contentHash(file, buffer) {
 }
 function snapshot(directory = root) {
   const pkg = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'));
-  const files = ['package.json', ...fs.readdirSync(directory).filter(f => /\.(js|css)$/.test(f) && f !== 'extension.js')];
+  const files = ['package.json', ...fs.readdirSync(directory).filter(f => /\.(c?js|css)$/.test(f) && f !== 'playwright.config.cjs')];
   function walk(relative) {
     for (const item of fs.readdirSync(path.join(directory, relative), { withFileTypes: true })) {
       const child = path.posix.join(relative, item.name);
@@ -37,12 +37,12 @@ function verifyTarget(target, expected) {
   for (const [file, hash] of Object.entries(expected.files)) {
     const result = cp.spawnSync('wsl.exe', ['-d', target.distro, '--exec', 'cat', `${target.directory}/${file}`], { timeout: 30000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
     if (result.status !== 0 || contentHash(file, result.stdout) !== hash)
-      throw new Error(`WSL ${target.distro} installation differs from source: ${file}. Run .\\install.ps1 again.`);
+      throw new Error(`WSL ${target.distro} installation differs from source: ${file}. Run .\\extension\\install.ps1 again.`);
   }
 }
 function checkReceipt(receipt, expected, verify = verifyTarget) {
   if (!receipt || receipt.fingerprint !== expected.fingerprint || !receipt.targets?.length)
-    throw new Error('Cortex source changed since the last verified VS Code installation. Run .\\install.ps1 (Windows) or ./install.sh, then push again.');
+    throw new Error('Cortex source changed since the last verified VS Code installation. Run .\\extension\\install.ps1 (Windows) or ./extension/install.sh, then push again.');
   for (const target of receipt.targets) verify(target, expected);
 }
 function record(targets, expected = snapshot()) {

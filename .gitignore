@@ -1,7 +1,43 @@
+# Credentials and local configuration
+.env
+.env.*
+*.env
+*.env.*
+!.env.example
+*.local.yaml
+*.local.yml
+*.local.json
+*.local.toml
+/config.local
+/cortex.yaml
+/axon.yaml
+/runtime/axon.yaml
+.idea/
+.dirac-cache/
+
+# Builds, dependencies and generated test output
 /cortex
-/dist/
+/cortex.exe
+/bin/
+bin/
+dist/
+build/
+node_modules/
+.astro/
 *.test
 *.out
+*.vsix
+__pycache__/
+.install-state.json
+test-results/
+playwright-report/
 .DS_Store
+
+# Logs and local working data
+logs/
+*.log
+*.log.*
 /playground/
-benchmarks/polyglot/.env
+/runtime/chisel
+/runtime/game/
+/runtime/agent/axon

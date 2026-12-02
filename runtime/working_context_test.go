@@ -178,6 +178,7 @@ func bigHistory(t *testing.T, runs int) *runBuilder {
 
 func TestGovernorBringsAStuckSessionUnderBudgetWithoutAModelCall(t *testing.T) {
 	resetMeter(t)
+	limit := 70_000
 	b := bigHistory(t, 40)
 	reviews := 0
 	model := funcModel{fn: func(context.Context, Request) (*Msg, error) {
@@ -185,10 +186,10 @@ func TestGovernorBringsAStuckSessionUnderBudgetWithoutAModelCall(t *testing.T) {
 		return nil, fmt.Errorf("no model in the critical path")
 	}}
 	var events []Event
-	a := &Agent{session: b.s, model: model, settings: Settings{Pruner: PrunerSettings{Mode: PruneModerate}}.WithDefaults(),
+	a := &Agent{session: b.s, model: model, settings: Settings{Model: ModelConfig{ContextLimit: &limit}, Pruner: PrunerSettings{Mode: PruneModerate}}.WithDefaults(),
 		onEvent: func(_ context.Context, e Event) { events = append(events, e) }}
 	before, _ := requestInputTokens(Request{Messages: b.s.ContextMessages(-1)}, "")
-	if before <= HardContextLimit*3 {
+	if before <= limit*3 {
 		t.Fatalf("fixture too small: %d", before)
 	}
 	start := time.Now()
@@ -196,7 +197,7 @@ func TestGovernorBringsAStuckSessionUnderBudgetWithoutAModelCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, _ := requestInputTokens(Request{Messages: b.s.ContextMessages(-1)}, "")
-	if after > contextTarget(HardContextLimit) || reviews != 0 || time.Since(start) > 5*time.Second {
+	if after > contextTarget(limit) || reviews != 0 || time.Since(start) > 5*time.Second {
 		t.Fatalf("before %d after %d reviews %d in %s", before, after, reviews, time.Since(start))
 	}
 	pruned := false
@@ -215,6 +216,7 @@ func TestGovernorBringsAStuckSessionUnderBudgetWithoutAModelCall(t *testing.T) {
 
 func TestGovernorParksTheCurrentRunWhenItAloneIsOverBudget(t *testing.T) {
 	resetMeter(t)
+	limit := 70_000
 	b := newRunBuilder(t)
 	b.user("one enormous task")
 	for i := 0; i < 30; i++ {
@@ -223,11 +225,14 @@ func TestGovernorParksTheCurrentRunWhenItAloneIsOverBudget(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		b.call(toolSearch, map[string]any{"pattern": fmt.Sprint(i)}, "none", false)
 	}
-	a := &Agent{session: b.s, settings: Settings{}.WithDefaults()}
+	a := &Agent{session: b.s, settings: Settings{Model: ModelConfig{ContextLimit: &limit}}.WithDefaults()}
+	if n, _ := requestInputTokens(Request{Messages: b.s.ContextMessages(-1)}, ""); n <= limit {
+		t.Fatalf("fixture too small: %d", n)
+	}
 	if err := a.ensureContextBudget(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := requestInputTokens(Request{Messages: b.s.ContextMessages(-1)}, ""); n > HardContextLimit {
+	if n, _ := requestInputTokens(Request{Messages: b.s.ContextMessages(-1)}, ""); n > limit {
 		t.Fatalf("still over budget: %d", n)
 	}
 	if b.s.Messages[len(b.s.Messages)-1].Parked {

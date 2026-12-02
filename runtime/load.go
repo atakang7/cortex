@@ -32,7 +32,7 @@ import (
 // DocsURL is where an operator is sent when configuration is missing or
 // wrong. It is a constant because every error that can be fixed by reading
 // the documentation should say so, in the same place, every time.
-const DocsURL = "https://github.com/atakang7/axon#configuration"
+const DocsURL = "https://github.com/atakang7/cortex#runtime-configuration"
 
 // Configuration errors. Check with errors.Is at the boundary; the wrapped
 // message carries the path and the fix.

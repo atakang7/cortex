@@ -20,7 +20,7 @@ import (
 	"runtime"
 	"syscall"
 
-	"github.com/atakang7/axon/v2"
+	"github.com/atakang7/cortex/v2/runtime"
 
 	"github.com/atakang7/cortex/v2/internal/config"
 	"github.com/atakang7/cortex/v2/internal/ui"
@@ -287,15 +287,10 @@ func newAgent(cfg config.Config, settings axon.Settings, model axon.Model, side 
 		// the model the wrong one made it write oracles that could not run.
 		cfg.SystemPrompt += "\n\nThis host is Windows. The exec tool runs commands in " + axon.ShellName() + "; write commands, and oracles, in that syntax. Background commands use the same shell. The read and write tools accept both C:\\Users\\... and /c/Users/... paths."
 	}
-	servers := make([]axon.MCPServer, 0, len(cfg.MCPServers))
-	for _, s := range cfg.MCPServers {
-		servers = append(servers, axon.MCPServer{Command: s.Command, Args: s.Args, Env: s.Env})
-	}
-
 	return axon.New(axon.Config{
 		Model:         model,
 		SystemPrompt:  cfg.SystemPrompt,
-		MCPServers:    servers,
+		MCPServers:    cfg.MCPServers,
 		OnEvent:       onEvent,
 		Settings:      settings,
 		Pruner:        side.pruner,
@@ -322,14 +317,14 @@ LLM_PROVIDER / LLM_MODEL override both.
 
 Providers and credentials are configured in axon:
 
-    See https://github.com/atakang7/axon#configuration`
+    See ` + axon.DocsURL
 
 // axonSetup tells the user how to set up axon when its config is missing.
 const axonSetup = `cortex needs axon configured first.
 
     mkdir -p ~/.config/axon
-    # Copy axon.example.yaml from the axon repo to ~/.config/axon/axon.yaml
+    # Copy runtime/axon.example.yaml from the Cortex repo to ~/.config/axon/axon.yaml
     printf 'OPENROUTER_API_KEY=sk-or-...\n' > ~/.config/axon/.env
     chmod 600 ~/.config/axon/.env
 
-See https://github.com/atakang7/axon#configuration`
+See ` + axon.DocsURL

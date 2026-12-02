@@ -1,6 +1,6 @@
 // Package axon is the vocabulary an embedder builds with: the types you
 // construct, implement or inspect when you use the runtime in
-// github.com/atakang7/axon/agent.
+// github.com/atakang7/cortex/v2/runtime.
 //
 // It exists as its own package for one reason. Everything below the public
 // API lives under internal/, which makes it unreachable — and also makes it

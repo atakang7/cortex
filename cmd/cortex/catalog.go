@@ -7,13 +7,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/atakang7/axon/v2"
 	"github.com/atakang7/cortex/v2/internal/config"
+	"github.com/atakang7/cortex/v2/internal/openrouter"
+	"github.com/atakang7/cortex/v2/runtime"
 )
 
 // The model catalog: OpenRouter lists every model and, per model, every
@@ -22,7 +24,6 @@ import (
 // model, the provider route) live in models.json next to config.yaml.
 
 const (
-	openRouterAPI   = "https://openrouter.ai/api/v1"
 	catalogTTL      = 6 * time.Hour
 	catalogTimeout  = 15 * time.Second
 	endpointTimeout = 8 * time.Second
@@ -158,15 +159,6 @@ func (p rawPricing) variable() bool {
 	return in < 0 || out < 0
 }
 
-func hasTools(params []string) bool {
-	for _, p := range params {
-		if p == "tools" {
-			return true
-		}
-	}
-	return false
-}
-
 // loadCatalog returns OpenRouter's model list, from a cache younger than
 // catalogTTL when there is one, refreshed otherwise. A failed refresh falls
 // back to a stale cache rather than an empty picker.
@@ -211,13 +203,13 @@ func fetchCatalog(ctx context.Context) ([]catalogModel, error) {
 			Params        []string   `json:"supported_parameters"`
 		} `json:"data"`
 	}
-	if err := getJSON(ctx, openRouterAPI+"/models", catalogTimeout, &body); err != nil {
+	if err := getJSON(ctx, openrouter.API+"/models", catalogTimeout, &body); err != nil {
 		return nil, err
 	}
 	out := make([]catalogModel, 0, len(body.Data))
 	for _, m := range body.Data {
 		out = append(out, catalogModel{ID: m.ID, Name: m.Name, Context: m.ContextLength,
-			Prompt: price(m.Pricing.Prompt), Completion: price(m.Pricing.Completion), CacheRead: price(m.Pricing.InputCacheRead), Tools: hasTools(m.Params),
+			Prompt: price(m.Pricing.Prompt), Completion: price(m.Pricing.Completion), CacheRead: price(m.Pricing.InputCacheRead), Tools: slices.Contains(m.Params, "tools"),
 			Variable: m.Pricing.variable()})
 	}
 	return out, nil
@@ -230,15 +222,7 @@ func getJSON(ctx context.Context, url string, timeout time.Duration, into any) e
 	if err != nil {
 		return err
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", url, resp.Status)
-	}
-	return json.NewDecoder(resp.Body).Decode(into)
+	return openrouter.DecodeJSON(http.DefaultClient, req, 0, into)
 }
 
 // isFree reports a model OpenRouter serves at no charge (":free" variants and
@@ -339,13 +323,13 @@ func fetchEndpoints(ctx context.Context, model string) ([]modelEndpoint, error) 
 			} `json:"endpoints"`
 		} `json:"data"`
 	}
-	if err := getJSON(ctx, openRouterAPI+"/models/"+model+"/endpoints", endpointTimeout, &body); err != nil {
+	if err := getJSON(ctx, openrouter.API+"/models/"+model+"/endpoints", endpointTimeout, &body); err != nil {
 		return nil, err
 	}
 	var out []modelEndpoint
 	for _, e := range body.Data.Endpoints {
 		ep := modelEndpoint{Provider: e.ProviderName, Tag: e.Tag, Context: e.Context, Prompt: price(e.Pricing.Prompt),
-			Completion: price(e.Pricing.Completion), CacheRead: price(e.Pricing.InputCacheRead), Tools: hasTools(e.Params),
+			Completion: price(e.Pricing.Completion), CacheRead: price(e.Pricing.InputCacheRead), Tools: slices.Contains(e.Params, "tools"),
 			Status: e.Status, Quant: e.Quantization, Uptime: -1, Variable: e.Pricing.variable()}
 		ep.Caching = e.Implicit || ep.CacheRead > 0
 		if e.Uptime30m != nil {
@@ -461,5 +445,5 @@ func resolveRoute(settings axon.Settings, provider, model string, prefs modelPre
 
 func isOpenRouterEndpoint(settings axon.Settings, provider string) bool {
 	e, ok := settings.Providers[provider]
-	return ok && strings.Contains(e.BaseURL, "openrouter.ai")
+	return ok && strings.Contains(e.BaseURL, openrouter.Host)
 }

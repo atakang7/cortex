@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/atakang7/axon/v2"
+	"github.com/atakang7/cortex/v2/runtime"
 )
 
 type TraceLog struct {
@@ -70,9 +70,9 @@ const (
 )
 
 type RunInfo struct {
-	Version        string `json:"version,omitempty"`
-	Provider       string `json:"provider,omitempty"`
-	Model          string `json:"model,omitempty"`
+	Version          string `json:"version,omitempty"`
+	Provider         string `json:"provider,omitempty"`
+	Model            string `json:"model,omitempty"`
 	PrunerProvider   string `json:"pruner_provider,omitempty"`
 	PrunerModel      string `json:"pruner_model,omitempty"`
 	ExplorerProvider string `json:"explorer_provider,omitempty"`

@@ -49,3 +49,7 @@ release:
   draft: false
   prerelease: auto
   mode: append
+  replace_existing_artifacts: true
+  extra_files:
+    - glob: extension/dist/*.vsix
+      name_template: cortex-agent.vsix

@@ -44,6 +44,27 @@ export const nav = [
       { slug: 'reference/api-keys', title: 'API keys' },
     ],
   },
+  {
+    label: 'Runtime',
+    pages: [
+      { slug: 'runtime', title: 'Axon runtime' },
+      { slug: 'runtime/start/quickstart', title: 'Library quick start' },
+      { slug: 'runtime/start/overview', title: 'Runtime overview' },
+      { slug: 'runtime/concepts/turn-loop', title: 'Turn loop' },
+      { slug: 'runtime/concepts/context', title: 'Context management' },
+      { slug: 'runtime/concepts/sessions', title: 'Sessions and memory' },
+      { slug: 'runtime/concepts/events', title: 'Events' },
+      { slug: 'runtime/tools/builtins', title: 'Built-in tools' },
+      { slug: 'runtime/tools/custom', title: 'Custom tools' },
+      { slug: 'runtime/tools/mcp', title: 'Runtime MCP servers' },
+      { slug: 'runtime/configuration/setup', title: 'Runtime setup' },
+      { slug: 'runtime/configuration/yaml', title: 'Runtime policies' },
+      { slug: 'runtime/configuration/locations', title: 'Runtime file locations' },
+      { slug: 'runtime/internals/architecture', title: 'Runtime architecture' },
+      { slug: 'runtime/internals/security', title: 'Security boundaries' },
+      { slug: 'runtime/internals/retries', title: 'Retries' },
+    ],
+  },
 ];
 
 // Flatten into a single ordered list for prev/next paging.

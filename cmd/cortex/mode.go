@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/atakang7/axon/v2"
 	"github.com/atakang7/cortex/v2/internal/config"
+	"github.com/atakang7/cortex/v2/runtime"
 )
 
 // Modes change how the agent works, not what it can do. The default mode is

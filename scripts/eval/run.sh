@@ -12,7 +12,7 @@ set -euo pipefail
 bin=$1 task=$2 model=$3 out=$4 label=${5:-run}
 here=$(cd "$(dirname "$0")" && pwd)
 tdir=$here/tasks/$task
-[ -d "$tdir/fixture" ] || { echo "no task $task" >&2; exit 2; }
+[ -d "$tdir/testdata" ] || { echo "no task $task" >&2; exit 2; }
 
 # The first Python that runs: on Windows "python3" may be the Store stub.
 PY=$(for c in python3 python; do "$c" -c "" >/dev/null 2>&1 && { echo "$c"; break; }; done)
@@ -20,7 +20,10 @@ PY=$(for c in python3 python; do "$c" -c "" >/dev/null 2>&1 && { echo "$c"; brea
 
 run=$out/$task-$label-$(date +%H%M%S)
 mkdir -p "$run/data"
-cp -r "$tdir/fixture" "$run/repo"
+cp -r "$tdir/testdata" "$run/repo"
+if [ -f "$run/repo/go.mod.in" ]; then
+  mv "$run/repo/go.mod.in" "$run/repo/go.mod"
+fi
 (cd "$run/repo" && git init -q && git add -A && git -c user.email=eval@local -c user.name=eval commit -qm fixture)
 
 cat > "$run/config.yaml" <<EOF
@@ -52,7 +55,7 @@ set -e
 secs=$(( $(date +%s) - start ))
 echo "$secs" > "$run/seconds"
 
-verdict=$(bash "$tdir/check.sh" "$run/repo" "$tdir/fixture" 2>&1 | grep -v "^warning:" | tail -5 | tr '\n' ' ')
+verdict=$(bash "$tdir/check.sh" "$run/repo" "$tdir/testdata" 2>&1 | grep -v "^warning:" | tail -5 | tr '\n' ' ')
 
 "$PY" - "$run/data" "$task" "$label" "$secs" "$code" "$verdict" <<'PY'
 import glob, json, os, sys

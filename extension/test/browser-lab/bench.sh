@@ -4,6 +4,7 @@
 # Each task has an expected answer regex -> PASS/FAIL. Prints one line per task + totals.
 # Usage: LAB_XDG=... sh bench.sh [prefix]
 cd "$(dirname "$0")"; P=${1:-bench}; H=https://the-internet.herokuapp.com
+upload_file=${LAB_UPLOAD_FILE:-"$PWD/../../media/cortex.svg"}
 T=0; TT=0; TM=0; TC=0; PASS=0; N=0
 b() { short="$1"; name="$P-$1"; want="$2"; shift 2; t0=$(date +%s)
   LAB_TIMEOUT=${LAB_TIMEOUT:-150} sh run.sh "$name" "$*" > /dev/null 2>&1
@@ -23,5 +24,5 @@ b alert     'You (successfully clicked|clicked: Ok)' "On $H/javascript_alerts cl
 b newtab    'New Window'           "On $H/windows click 'Click Here' and report the heading of the page it opens."
 b dynamic   'Hello World'          "On $H/dynamic_loading/1 click Start and report the text that appears."
 b table     'Doe|Conway|Bach|Smith' "On $H/tables report the last name of the person with the largest Due amount in Example 1."
-b upload    'Atakan_Gul_CV_DevOps' "On $H/upload upload C:/Users/atakan/Documents/Atakan_Gul_CV_DevOps.pdf and report the confirmed file name."
+b upload    "$(basename "$upload_file" | sed 's/[.]/[.]/g')" "On $H/upload upload '$upload_file' and report the confirmed file name."
 echo "TOTAL $PASS/$N pass | ${TT}s | turns $TM | calls $TC | avg $((TT/N))s/task"

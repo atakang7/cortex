@@ -5,9 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+env:
+  GOWORK: "off"
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -16,6 +23,7 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go test ./...
+      - run: go test -race ./runtime/...
 
   windows:
     name: Windows / build / test / artifact
@@ -38,7 +46,7 @@ jobs:
     name: source build / ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-15-intel, macos-14]
+        os: [macos-15-intel, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +75,7 @@ jobs:
         uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
-          version: latest
+          version: "~> v2"
           args: release --snapshot --clean
       - name: Assert every documented binary target exists and contains cortex
         run: |
@@ -80,14 +88,93 @@ jobs:
           test -f dist/cortex-windows-amd64.zip
           unzip -Z1 dist/cortex-windows-amd64.zip | grep -qx cortex.exe
 
-  commitlint:
-    name: Conventional Commits
+  extension:
+    name: VS Code extension
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: extension/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm test
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:ui
+      - run: pnpm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cortex-extension-vsix
+          path: extension/dist/*.vsix
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: cortex-extension-test-results
+          path: extension/test-results/
+          if-no-files-found: ignore
+
+  secrets:
+    name: Scan PR history
     if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: wagoid/commitlint-github-action@v6
+          persist-credentials: false
+      - name: Scan commits with Gitleaks
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          archive=gitleaks_8.28.0_linux_x64.tar.gz
+          curl -fsSL --retry 3 "https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/$archive" -o "$RUNNER_TEMP/$archive"
+          printf '%s  %s\n' a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb "$RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact=100 --ignore-gitleaks-allow \
+            --max-decode-depth=3 --max-archive-depth=2 \
+            --log-opts="$BASE..$HEAD_SHA --full-history --diff-merges=first-parent" .
+
+  commitlint:
+    name: Conventional Commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
         with:
-          configFile: .commitlintrc.json
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Lint commit messages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          lint_dir="$RUNNER_TEMP/commitlint"
+          npm install --prefix "$lint_dir" --no-audit --no-fund @commitlint/cli@19.8.1 @commitlint/config-conventional@19.8.1
+          cp .commitlintrc.json "$lint_dir/"
+          node scripts/release-commits.mjs "$BASE" "$HEAD_SHA" >"$lint_dir/commits"
+          while IFS= read -r commit; do
+            git log -1 --format=%B "$commit" |
+              "$lint_dir/node_modules/.bin/commitlint" --cwd "$lint_dir" --config "$lint_dir/.commitlintrc.json"
+          done <"$lint_dir/commits"
+
+  release:
+    if: github.event_name == 'push'
+    needs: [test, windows, source-platforms, install-contract, extension]
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/release.yml

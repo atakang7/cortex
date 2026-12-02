@@ -9,7 +9,7 @@ requests, how much of the prompt hit the cache, what did it cost.
 prints one JSON line. Each task is a directory under `tasks/`:
 
 - `prompt.md`: the user message, sent once with `-prompt`.
-- `fixture/`: the repository, copied into a fresh git repo for every run.
+- `testdata/`: the repository, copied into a fresh git repo for every run.
 - `check.sh REPO FIXTURE`: the oracle; prints PASS or FAIL with the reason.
 
 Compare two builds by running both on the same tasks and model. Put the

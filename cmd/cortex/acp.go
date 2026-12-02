@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"github.com/atakang7/axon/v2"
+	"github.com/atakang7/cortex/v2/runtime"
 
 	"github.com/atakang7/cortex/v2/internal/config"
 	"github.com/atakang7/cortex/v2/internal/ui"
@@ -63,11 +63,11 @@ type acpSession struct {
 }
 
 type acpServer struct {
-	cfg         config.Config
-	settings    axon.Settings
-	model       axon.Model
-	side        sideModels
-	trace       *ui.TraceLog
+	cfg      config.Config
+	settings axon.Settings
+	model    axon.Model
+	side     sideModels
+	trace    *ui.TraceLog
 
 	writeMu   sync.Mutex
 	sessionMu sync.Mutex
@@ -80,12 +80,12 @@ func runACP(cfg config.Config, settings axon.Settings, model axon.Model, side si
 	defer stop()
 
 	s := &acpServer{
-		cfg:         cfg,
-		settings:    settings,
-		model:       model,
-		side:        side,
-		trace:       trace,
-		sessions:    make(map[string]*acpSession),
+		cfg:      cfg,
+		settings: settings,
+		model:    model,
+		side:     side,
+		trace:    trace,
+		sessions: make(map[string]*acpSession),
 	}
 	defer s.close()
 

@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"github.com/atakang7/axon/v2"
+	"github.com/atakang7/cortex/v2/runtime"
 	"github.com/charmbracelet/bubbles/list"
 )
 

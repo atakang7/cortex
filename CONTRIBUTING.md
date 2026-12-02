@@ -8,6 +8,7 @@ Thanks for considering a contribution to cortex.
 
 - Go 1.26.2 or later
 - Git
+- Node.js 22 or later for extension changes
 
 ### Setup
 
@@ -17,17 +18,17 @@ cd cortex
 go build ./...
 ```
 
-The repo currently ships without tests. New behavior changes should land with tests.
+Run the [checks in the README](README.md#build-and-test) before opening a pull request. Runtime tests use isolated model and session fixtures.
 
 ## Philosophy
 
-cortex is intentionally thin. The runtime ([axon](https://github.com/atakang7/axon)) does the heavy lifting; cortex supplies a coding-agent personality and a terminal wrapper. Before adding anything, ask:
+cortex is intentionally thin. The [Axon runtime](runtime/) does the heavy lifting; cortex supplies a coding-agent personality and a terminal wrapper. Before adding anything, ask:
 
 - Does this belong in the runtime instead?
 - Can the user (or the agent) do it themselves?
 - Does it serve the "terminal coding agent" core experience?
 
-If the answer to the first is "yes," open a PR against axon, not cortex.
+Changes to model clients, tools or session behavior belong in the runtime package. Keep the datatypes shared by both clients there.
 
 ## Commit messages
 
@@ -71,7 +72,7 @@ Subjects are lowercase, imperative, ≤ 100 chars.
 
 ## Releases
 
-Fully automated. Every push to `main` runs [semantic-release](https://semantic-release.gitbook.io/) which computes the next semver, updates the GitHub Release, tags it, and triggers [goreleaser](https://goreleaser.com/) to cross-compile `cmd/cortex` for linux/darwin × amd64/arm64.
+Fully automated. Every push to `main` runs [semantic-release](https://semantic-release.gitbook.io/) which computes the next semver, updates the GitHub Release, tags it, and triggers [goreleaser](https://goreleaser.com/) to cross-compile `cmd/cortex` and attach the VS Code VSIX to the release.
 
 No manual `git tag` step. Merge a `feat:` commit to ship a feature; merge a `fix:` to ship a fix. Use `chore:` / `ci:` / `test:` / `style:` for commits that should not release.
 

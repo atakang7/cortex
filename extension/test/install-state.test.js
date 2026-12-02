@@ -35,6 +35,9 @@ test('new runtime modules participate in the fingerprint', t => {
   const dir=fixture(t); const old=snapshot(dir).fingerprint;
   fs.writeFileSync(path.join(dir,'new-module.js'),'new module');
   assert.notEqual(snapshot(dir).fingerprint,old);
+  const withModule = snapshot(dir).fingerprint;
+  fs.writeFileSync(path.join(dir, 'mentor-bridge.cjs'), 'bridge');
+  assert.notEqual(snapshot(dir).fingerprint, withModule);
 });
 test('no installation receipt means push verification fails', () => {
   assert.throws(() => checkReceipt(null,{fingerprint:'test'}), /Run/);

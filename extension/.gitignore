@@ -1,6 +1,0 @@
-node_modules/
-dist/
-.install-state.json
-test-results/
-playwright-report/
-*.vsix

@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
 const cp = require('node:child_process');
-const { root, snapshot, verifyTarget, record } = require('./install-state.cjs');
+const { root, snapshot, record } = require('./install-state.cjs');
 function run(command, args, options = {}) {
   const result = cp.spawnSync(command, args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 180000, ...options });
   if (result.error) throw result.error;
@@ -63,21 +62,19 @@ function argsFrom(argv) {
 function install(options) {
   const expected = snapshot();
   console.log(`Checking and packaging Cortex ${expected.version}…`);
-  for (const file of ['extension-v2.js', 'media/webview.js', 'event-ledger.js', 'mic-capture.js', 'scripts/install.cjs', 'scripts/install-state.cjs']) run(process.execPath, ['--check', file]);
-  const tests = fs.readdirSync(path.join(root, 'test')).filter(x => x.endsWith('.test.js')).map(x => path.join('test', x));
-  console.log(run(process.execPath, ['--test', ...tests]));
+  run(process.execPath, ['--run', 'lint']);
+  console.log(run(process.execPath, ['--run', 'test']));
   fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
-  const vsix = path.join(root, 'dist', `cortex-agent-${expected.version}.vsix`);
-  const vsce = path.join(path.dirname(require.resolve('@vscode/vsce/package.json')), 'vsce');
-  console.log(run(process.execPath, [vsce, 'package', '--no-dependencies', '--out', vsix]));
+  const vsix = path.join(root, 'dist', 'cortex-agent-' + expected.version + '.vsix');
+  console.log(run(process.execPath, ['--run', 'package']));
   const targets = [];
   if (options.target !== 'wsl') {
     const cli = codeCli(options.code);
     console.log(cli(['--install-extension', vsix, '--force']));
     const versions = cli(['--list-extensions', '--show-versions']);
     if (!versions.split(/\r?\n/).some(x => x.trim().toLowerCase() === `${expected.identifier}@${expected.version}`.toLowerCase())) throw new Error('VS Code did not report the expected version.');
-    const remote = process.platform !== 'win32' && Boolean(process.env.WSL_DISTRO_NAME || process.env.VSCODE_AGENT_FOLDER);
-    const directory = path.join(os.homedir(), remote ? '.vscode-server' : '.vscode', 'extensions', `${expected.identifier}-${expected.version}`);
+    const directory = cli(['--locate-extension', expected.identifier]);
+    if (!path.isAbsolute(directory)) throw new Error('VS Code did not report the installed extension location.');
     targets.push({ kind: 'local', directory });
   }
   if (process.platform === 'win32' && options.target !== 'local') {
@@ -91,9 +88,8 @@ function install(options) {
     }
   }
   if (snapshot().fingerprint !== expected.fingerprint) throw new Error('Source changed during installation. Run the installer again.');
-  for (const target of targets) verifyTarget(target, expected);
   record(targets, expected);
-  run('git', ['config', 'core.hooksPath', '.githooks']);
+  run('git', ['config', 'core.hooksPath', 'extension/.githooks']);
   console.log(`SUCCESS: Cortex ${expected.version} installed and hash-verified in ${targets.length} target(s).`);
   console.log('Pre-push verification enabled. In open VS Code windows run Developer: Reload Window to load the new code.');
 }

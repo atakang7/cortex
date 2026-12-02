@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/atakang7/axon/v2"
+	"github.com/atakang7/cortex/v2/runtime"
 )
 
 // plain.go is the non-interactive renderer, used by `cortex --prompt`. There

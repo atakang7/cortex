@@ -879,12 +879,12 @@ Some local website documentation mentions `--verify` and `--repair-attempts`, bu
 
 Primary sources inspected:
 
-- `/home/zperson/cortex/cmd/cortex/main.go`
-- `/home/zperson/cortex/internal/config/config.go`
-- `/home/zperson/cortex/internal/ui/command.go`
-- `/home/zperson/cortex/internal/ui/event.go`
-- `/home/zperson/cortex/internal/ui/model.go`
-- `/home/zperson/cortex/internal/ui/tracelog.go`
+- `cmd/cortex/main.go`
+- `internal/config/config.go`
+- `internal/ui/command.go`
+- `internal/ui/event.go`
+- `internal/ui/model.go`
+- `internal/ui/tracelog.go`
 - Axon v2 settings, session, setup, and built-in tool source in the Go module cache
 - live session JSON under `~/.local/share/agent/sessions`
 - live trace JSONL under the Cortex cache directory

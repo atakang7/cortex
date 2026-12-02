@@ -4,13 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/atakang7/cortex/v2/internal/openrouter"
 )
 
 // NewFreeFirstClient checks the live OpenRouter catalog for the exact model's
@@ -24,7 +26,7 @@ func (s Settings) NewFreeFirstClient(endpoint, model string) (Model, error) {
 	}
 	paid := m.(*Client)
 	u, err := url.Parse(paid.baseURL)
-	if err != nil || u.Scheme != "https" || u.Host != "openrouter.ai" || strings.Contains(model, ":") {
+	if err != nil || u.Scheme != "https" || u.Host != openrouter.Host || strings.Contains(model, ":") {
 		return paid, nil
 	}
 	return &freeFirstClient{paid: paid, catalogURL: paid.baseURL + "/models", catalogHTTP: &http.Client{Timeout: 3 * time.Second}, firstOutputTimeout: 8 * time.Second}, nil
@@ -96,18 +98,10 @@ func (f *freeFirstClient) fetchCatalog(ctx context.Context) ([]catalogModel, boo
 		return nil, false
 	}
 	r.Header.Set("Cache-Control", "no-cache")
-	resp, err := f.catalogHTTP.Do(r)
-	if err != nil {
-		return nil, false
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, false
-	}
 	var catalog struct {
 		Data []catalogModel `json:"data"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&catalog); err != nil {
+	if err := openrouter.DecodeJSON(f.catalogHTTP, r, 8<<20, &catalog); err != nil {
 		return nil, false
 	}
 	return catalog.Data, true
@@ -207,14 +201,10 @@ func (f *freeFirstClient) freeClient(ctx context.Context, req Request) (*Client,
 	if v, present, ok := free.price("request"); present && (!ok || v != 0) {
 		return nil, "free request pricing not confirmed"
 	}
-	supported := map[string]bool{}
-	for _, p := range free.Parameters {
-		supported[p] = true
-	}
-	if len(req.Tools) > 0 && !supported["tools"] {
+	if len(req.Tools) > 0 && !slices.Contains(free.Parameters, "tools") {
 		return nil, "free variant lacks required tools"
 	}
-	if len(req.ResponseFormat) > 0 && !supported["response_format"] {
+	if len(req.ResponseFormat) > 0 && !slices.Contains(free.Parameters, "response_format") {
 		return nil, "free variant lacks required response format"
 	}
 	cfg := f.paid.cfg

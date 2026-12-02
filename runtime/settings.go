@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"time"
+
+	"github.com/atakang7/cortex/v2/internal/openrouter"
 )
 
 // settings.go is the whole of axon's configuration: one struct tree that maps
@@ -651,7 +653,7 @@ func (r Settings) Provider(endpoint, model string) (Provider, error) {
 
 func isOpenRouter(baseURL string) bool {
 	u, err := url.Parse(baseURL)
-	return err == nil && u.Host == "openrouter.ai"
+	return err == nil && u.Host == openrouter.Host
 }
 
 // WithRoute returns settings in which model on endpoint is routed to an
