@@ -76,9 +76,10 @@ type Config struct {
 
 // MCPServer is one Model Context Protocol subprocess.
 type MCPServer struct {
-	Command string
-	Args    []string
-	Env     []string
+	Command    string
+	Args       []string
+	Env        []string
+	IsolateEnv bool
 }
 
 // PrunerRef points at the model that decides checkpoints. An empty Model
@@ -547,7 +548,7 @@ func SaveContextLimit(tokens int) error {
 		return err
 	}
 
-	setMapField(rootMapping(&root), "context_limit", strconv.Itoa(tokens))
+	setTypedMapField(rootMapping(&root), "context_limit", "!!int", strconv.Itoa(tokens))
 
 	out, err := yaml.Marshal(&root)
 	if err != nil {
@@ -592,6 +593,10 @@ func findOrCreateMap(parent *yaml.Node, key string) *yaml.Node {
 
 // setMapField sets a string field in a mapping node, creating or replacing it.
 func setMapField(m *yaml.Node, key, value string) {
+	setTypedMapField(m, key, "!!str", value)
+}
+
+func setTypedMapField(m *yaml.Node, key, tag, value string) {
 	if m.Kind != yaml.MappingNode {
 		m.Kind = yaml.MappingNode
 	}
@@ -600,14 +605,14 @@ func setMapField(m *yaml.Node, key, value string) {
 		if m.Content[i].Value == key {
 			m.Content[i+1].Value = value
 			m.Content[i+1].Kind = yaml.ScalarNode
-			m.Content[i+1].Tag = "!!str"
+			m.Content[i+1].Tag = tag
 			return
 		}
 	}
 
 	m.Content = append(m.Content,
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
-		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value},
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: value},
 	)
 }
 
