@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,79 +16,6 @@ import (
 
 	"github.com/atakang7/axon/v2"
 )
-
-type modelItem struct {
-	provider string
-	model    string
-	// label replaces the title of a row that is not a model, such as "use
-	// the main model"; its model is empty.
-	label string
-}
-
-func (i modelItem) Title() string {
-	if i.label != "" {
-		return i.label
-	}
-	return i.model
-}
-func (i modelItem) Description() string { return i.provider }
-func (i modelItem) FilterValue() string { return i.provider + "/" + i.model + i.label }
-
-// sessionItem is one row in the session switcher list.
-type sessionItem struct {
-	meta axon.SessionMeta
-}
-
-func (i sessionItem) Title() string {
-	label := i.meta.Title
-	if label == "" {
-		label = i.meta.ID
-	}
-	if i.meta.Current {
-		return "● " + label
-	}
-	return label
-}
-
-// Description shows the session id, working directory, turn count and age, so
-// a user can tell sessions apart even when their titles overlap.
-func (i sessionItem) Description() string {
-	dir := i.meta.Cwd
-	if dir == "" {
-		dir = "(no cwd)"
-	}
-
-	parts := []string{i.meta.ID, dir}
-	if i.meta.Turn > 0 {
-		parts = append(parts, fmt.Sprintf("turn %d", i.meta.Turn))
-	}
-	if !i.meta.StartedAt.IsZero() {
-		parts = append(parts, humanAge(i.meta.StartedAt))
-	}
-	if i.meta.Current {
-		parts = append(parts, "current")
-	}
-
-	return strings.Join(parts, " · ")
-}
-
-func (i sessionItem) FilterValue() string { return i.meta.ID + " " + i.meta.Cwd }
-
-// humanAge renders a coarse "x ago" label for a timestamp, in minutes or
-// hours — enough to sort a switcher mentally without a full date.
-func humanAge(t time.Time) string {
-	d := time.Since(t).Round(time.Minute)
-	switch {
-	case d <= 0:
-		return "now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d.Minutes()))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d.Hours()))
-	default:
-		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
-	}
-}
 
 // model.go holds the UI's state and the rules for changing it. Everything the
 // user sees is derived from these fields; nothing here writes to the terminal
@@ -159,8 +85,8 @@ type Model struct {
 	spinner spinner.Model
 	width   int
 
-	settings       axon.Settings
-	picker         list.Model
+	settings        axon.Settings
+	picker          list.Model
 	pickingModel    bool
 	pickingPruner   bool
 	pickingExplorer bool
@@ -219,9 +145,9 @@ type usage struct {
 // constructs — the first frame is produced by Init.
 func New(opts Options) Model {
 	m := Model{
-		agent:           opts.Agent,
-		turnCtx:         opts.Context,
-		modelName:       opts.ModelName,
+		agent:             opts.Agent,
+		turnCtx:           opts.Context,
+		modelName:         opts.ModelName,
 		prunerName:        opts.PrunerName,
 		explorerName:      opts.ExplorerName,
 		agentName:         opts.AgentName,
@@ -650,17 +576,6 @@ func (m Model) runTurn(input string) tea.Cmd {
 	}
 }
 
-// buildSessionItems lists saved sessions as picker rows, marking the one the
-// agent is currently running as Current so the switcher can show it distinctly.
-func buildSessionItems(agent *axon.Agent) []list.Item {
-	metas := axon.ListSessions(agent.SessionsDir(), agent.SessionPath())
-	items := make([]list.Item, 0, len(metas))
-	for _, meta := range metas {
-		items = append(items, sessionItem{meta: meta})
-	}
-	return items
-}
-
 // applyCommand turns a command's report into state changes and output. The
 // command decided what happened; this decides what the screen does about it.
 func (m Model) applyCommand(res commandResult) (tea.Model, tea.Cmd) {
@@ -826,49 +741,3 @@ func (m Model) finishTurn(err error) (tea.Model, tea.Cmd) {
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
-
-// isPrunerErr reports whether err came from a curator pass. Pruning is an
-// optimisation, so its failure never interrupts the turn — but it is still
-// reported as a quiet notice rather than dropped, so the user can tell the
-// curator ran and what went wrong instead of guessing whether it exists.
-func isPrunerErr(err error) bool {
-	return err != nil && strings.HasPrefix(err.Error(), "pruner:")
-}
-
-// errorText renders a mid-turn runtime error.
-func errorText(err error, text string) string {
-	if err == nil {
-		return text
-	}
-
-	message := err.Error()
-	if text != "" {
-		return text + ": " + message
-	}
-
-	return message
-}
-
-// compactCount renders a token count the way a status line wants it.
-func compactCount(n int) string {
-	if n < 1000 {
-		return fmt.Sprintf("%d", n)
-	}
-
-	return fmt.Sprintf("%.1fk", float64(n)/1000)
-}
-
-// cwdLabel is the working directory shortened to something that fits a status
-// line: the last two path segments.
-func cwdLabel(path string) string {
-	if path == "" {
-		return ""
-	}
-
-	parent, leaf := filepath.Split(filepath.Clean(path))
-	if parent == "" || parent == string(filepath.Separator) {
-		return leaf
-	}
-
-	return filepath.Base(filepath.Clean(parent)) + string(filepath.Separator) + leaf
-}
