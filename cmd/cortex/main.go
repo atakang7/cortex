@@ -45,7 +45,18 @@ var (
 	date    = "unknown"
 )
 
-func run() error {
+// cliFlags are the command-line options.
+type cliFlags struct {
+	configPath   string
+	prompt       string
+	stdioMode    bool
+	acpMode      bool
+	contextLimit int
+	showVersion  bool
+	agentMode    string
+}
+
+func parseFlags() cliFlags {
 	var (
 		configPath   = flag.String("config", "", "path to a config file, instead of the usual cascade")
 		prompt       = flag.String("prompt", "", "run one prompt non-interactively and exit")
@@ -56,23 +67,44 @@ func run() error {
 		agentMode    = flag.String("mode", "", "how the agent works: default, or agile (short structured thinking, fast actions); also CORTEX_MODE or \"mode\" in models.json")
 	)
 	flag.Parse()
+	return cliFlags{
+		configPath:   *configPath,
+		prompt:       *prompt,
+		stdioMode:    *stdioMode,
+		acpMode:      *acpMode,
+		contextLimit: *contextLimit,
+		showVersion:  *showVersion,
+		agentMode:    *agentMode,
+	}
+}
 
-	if *showVersion {
+// validate rejects conflicting run modes and a negative context limit.
+func (f cliFlags) validate() error {
+	if (f.acpMode && f.stdioMode) || (f.stdioMode && f.prompt != "") {
+		return errors.New("choose only one of --stdio, --acp, --prompt")
+	}
+	if f.acpMode && f.prompt != "" {
+		return errors.New("--acp and --prompt cannot be used together")
+	}
+	if f.contextLimit < -1 {
+		return fmt.Errorf("-context-limit %d is not a size: use 0 for no limit, or a token count", f.contextLimit)
+	}
+	return nil
+}
+
+func run() error {
+	flags := parseFlags()
+
+	if flags.showVersion {
 		fmt.Printf("cortex %s (%s, built %s)\n", version, commit, date)
 
 		return nil
 	}
-	if (*acpMode && *stdioMode) || (*stdioMode && *prompt != "") {
-		return errors.New("choose only one of --stdio, --acp, --prompt")
-	}
-	if *acpMode && *prompt != "" {
-		return errors.New("--acp and --prompt cannot be used together")
-	}
-	if *contextLimit < -1 {
-		return fmt.Errorf("-context-limit %d is not a size: use 0 for no limit, or a token count", *contextLimit)
+	if err := flags.validate(); err != nil {
+		return err
 	}
 
-	cfg, err := config.Load(*configPath)
+	cfg, err := config.Load(flags.configPath)
 	if err != nil {
 		if errors.Is(err, config.ErrNoModel) {
 			return errors.New(onboarding)
@@ -93,34 +125,11 @@ func run() error {
 		return err
 	}
 
-	// The context limit is the one runtime knob cortex's config and its
-	// command line both carry, because it is the one people change to match a
-	// model they just switched to. -context-limit wins over cortex.yaml,
-	// which wins over axon's own model.context_limit.
-	if *contextLimit >= 0 {
-		limit := *contextLimit
-		settings.Model.ContextLimit = &limit
-	}
-	if cfg.ContextLimit != nil && *contextLimit < 0 {
-		limit := *cfg.ContextLimit
-		settings.Model.ContextLimit = &limit
-	}
-	if err := applyMode(&cfg, &settings, resolveMode(*agentMode)); err != nil {
+	applyContextLimit(&settings, cfg, flags.contextLimit)
+	if err := applyMode(&cfg, &settings, resolveMode(flags.agentMode)); err != nil {
 		return err
 	}
-
-	// A model picked in the editor overrides the config's, and the provider the
-	// user chose for that model is applied.
-	prefs := loadModelPrefs()
-	if prefs.Model != "" {
-		if prefs.Provider != "" {
-			cfg.Provider = prefs.Provider
-		}
-		cfg.ModelName = prefs.Model
-	}
-	if route := resolveRoute(settings, cfg.Provider, cfg.ModelName, prefs); route != "" {
-		settings = settings.WithRoute(cfg.Provider, cfg.ModelName, route)
-	}
+	applyModelPrefs(&cfg, &settings, loadModelPrefs())
 
 	model, err := settings.NewFreeFirstClient(cfg.Provider, cfg.ModelName)
 	if err != nil {
@@ -165,18 +174,48 @@ func run() error {
 		Cwd:              cwd,
 	})
 
-	if *stdioMode {
+	if flags.stdioMode {
 		return runEditorBridge(cfg, settings, model, side, trace)
 	}
-	if *acpMode {
+	if flags.acpMode {
 		return runACP(cfg, settings, model, side, trace)
 	}
 
-	if *prompt != "" {
-		return runOnce(cfg, settings, model, side, trace, *prompt)
+	if flags.prompt != "" {
+		return runOnce(cfg, settings, model, side, trace, flags.prompt)
 	}
 
 	return runInteractive(cfg, settings, model, side, trace)
+}
+
+// applyContextLimit sets the request input ceiling. The context limit is the
+// one runtime knob cortex's config and its command line both carry, because
+// it is the one people change to match a model they just switched to.
+// -context-limit (flagLimit >= 0) wins over cortex.yaml, which wins over
+// axon's own model.context_limit.
+func applyContextLimit(settings *axon.Settings, cfg config.Config, flagLimit int) {
+	if flagLimit >= 0 {
+		limit := flagLimit
+		settings.Model.ContextLimit = &limit
+	}
+	if cfg.ContextLimit != nil && flagLimit < 0 {
+		limit := *cfg.ContextLimit
+		settings.Model.ContextLimit = &limit
+	}
+}
+
+// applyModelPrefs lets a model picked in the editor override the config's,
+// and applies the provider route the user chose for that model.
+func applyModelPrefs(cfg *config.Config, settings *axon.Settings, prefs modelPrefs) {
+	if prefs.Model != "" {
+		if prefs.Provider != "" {
+			cfg.Provider = prefs.Provider
+		}
+		cfg.ModelName = prefs.Model
+	}
+	if route := resolveRoute(*settings, cfg.Provider, cfg.ModelName, prefs); route != "" {
+		*settings = settings.WithRoute(cfg.Provider, cfg.ModelName, route)
+	}
 }
 
 // runInteractive starts the full terminal UI.
